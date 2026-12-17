@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Hologram</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Sora:wght@300;500&display=swap" rel="stylesheet">
+<style>
+:root{--void:#060a1f;--deep:#101a45;--beam:#6ee7ff;--fringe:#c77dff;--ink:#e8f6ff;--warn:#ff6b8b;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden;color:var(--ink);font:300 15px/1.6 Sora,system-ui,sans-serif;background:radial-gradient(ellipse at 50% 110%,var(--deep),var(--void) 70%) var(--void)}
+h1,h2,button{font-family:'Chakra Petch',sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:22px 5vw}
+h1{font-size:1.7rem;text-shadow:0 0 18px var(--beam),2px 0 var(--fringe)}
+button,.link{cursor:pointer;color:var(--ink);background:rgba(110,231,255,.08);border:1px solid var(--beam);padding:9px 18px;font-size:.95rem;text-decoration:none;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+button:hover,.link:hover{background:rgba(110,231,255,.25)}
+:focus-visible{outline:2px solid var(--fringe);outline-offset:-4px}
+.danger{border-color:var(--warn)}
+main{flex:1;position:relative;min-height:540px;perspective:1300px;touch-action:pan-y}
+.slide{position:absolute;left:50%;top:10px;width:min(440px,82vw);height:480px;display:flex;flex-direction:column;padding:14px;background:linear-gradient(rgba(110,231,255,.13),rgba(16,26,69,.85));border:1px solid rgba(110,231,255,.6);box-shadow:0 0 35px rgba(110,231,255,.25),inset 0 0 40px rgba(110,231,255,.1);transition:transform .6s cubic-bezier(.2,.8,.2,1),opacity .6s}
+.slide::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,rgba(110,231,255,.06) 3px 4px)}
+.slide.on::before{content:"";position:absolute;left:0;right:0;height:3px;background:var(--beam);box-shadow:0 0 20px 6px var(--beam);animation:scan .8s ease-out forwards;z-index:2}
+@keyframes scan{from{top:0;opacity:1}to{top:100%;opacity:0}}
+.thumb{height:220px;flex:none;display:grid;place-items:center;overflow:hidden;background:var(--deep);font:700 4rem 'Chakra Petch';color:var(--beam)}
+.thumb img{width:100%;height:100%;object-fit:cover}
+h2{margin:12px 0 4px;font-size:1.5rem;overflow-wrap:anywhere}
+.slide p{flex:1;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.actions{display:flex;gap:10px;justify-content:space-between;margin-top:10px;position:relative;z-index:3}
+.actions .danger{margin-left:auto}
+.projector{width:min(520px,85vw);height:16px;margin:0 auto;border-radius:50%;background:var(--beam);box-shadow:0 0 50px 18px rgba(110,231,255,.5),0 -40px 90px 20px rgba(110,231,255,.18)}
+nav{display:flex;justify-content:center;align-items:center;gap:20px;padding:26px}
+#empty{text-align:center;padding:140px 20px}
+dialog{margin:auto;width:min(440px,92vw);max-height:90vh;padding:24px;color:var(--ink);background:var(--deep);border:1px solid var(--beam);box-shadow:0 0 50px rgba(110,231,255,.35)}
+dialog::backdrop{background:rgba(3,5,18,.8);backdrop-filter:blur(5px)}
+label{display:block;margin-top:12px}
+input,textarea{width:100%;margin-top:4px;padding:9px;color:var(--ink);background:var(--void);border:1px solid #38508f;font:inherit}
+.row{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.error{color:var(--warn);min-height:1.6em}
+@media(prefers-reduced-motion:reduce){.slide{transition:none}.slide.on::before{display:none}}
+</style>
+</head>
+<body>
+<header><h1>My software projects</h1><button id="add">+ Add project</button></header>
+<main id="stage"></main>
+<div class="projector"></div>
+<nav><button id="prev">Previous</button><span id="count" aria-live="polite"></span><button id="next">Next</button></nav>
+
+<dialog id="addBox">
+  <form id="addForm">
+    <h2>New project</h2>
+    <label>Name<input name="name" required maxlength="80"></label>
+    <label>Thumbnail image<input name="thumb" type="file" accept="image/*"></label>
+    <label>Description<textarea name="desc" rows="4" required></textarea></label>
+    <label>Video link (optional)<input name="video" type="url" placeholder="https://"></label>
+    <p class="error" id="addError"></p>
+    <div class="row"><button type="button" data-close>Cancel</button><button>Add project</button></div>
+  </form>
+</dialog>
+
+<dialog id="delBox">
+  <form id="delForm">
+    <h2>Delete project</h2>
+    <p id="delName"></p>
+    <label>Password<input id="pass" type="password" inputmode="numeric" required autocomplete="off"></label>
+    <p class="error" id="delError"></p>
+    <div class="row"><button type="button" data-close>Cancel</button><button class="danger">Delete</button></div>
+  </form>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'holo-projects';
+let projects = [], current = 0;
+try { projects = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(projects)); return true; }
+  catch (e) { return false; }
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function build() {
+  const stage = $('stage');
+  stage.textContent = '';
+  if (!projects.length) stage.append(el('p', '', 'No projects yet. Select “+ Add project” to project your first one.') );
+  if (!projects.length) stage.firstChild.id = 'empty';
+  projects.forEach((p, i) => {
+    const card = el('article', 'slide');
+    const thumb = el('div', 'thumb');
+    if (p.thumb) { const img = el('img'); img.src = p.thumb; img.alt = ''; thumb.append(img); }
+    else thumb.textContent = p.name[0].toUpperCase();
+    const actions = el('div', 'actions');
+    if (/^https?:\/\//i.test(p.video)) {
+      const a = el('a', 'link', 'Watch video');
+      a.href = p.video; a.target = '_blank'; a.rel = 'noopener';
+      actions.append(a);
+    }
+    const del = el('button', 'danger', 'Delete');
+    del.onclick = () => {
+      $('delForm').reset();
+      $('delError').textContent = '';
+      $('delName').textContent = p.name;
+      $('delBox').showModal();
+    };
+    actions.append(del);
+    card.append(thumb, el('h2', '', p.name), el('p', '', p.desc), actions);
+    card.onclick = () => { if (i !== current) go(i); };
+    stage.append(card);
+  });
+  place();
+}
+
+function place() {
+  const spread = Math.min(360, innerWidth * .6);
+  document.querySelectorAll('.slide').forEach((card, i) => {
+    const d = i - current, far = Math.abs(d);
+    card.style.transform = `translateX(calc(-50% + ${d * spread}px)) translateZ(${-far * 260}px) rotateY(${-Math.sign(d) * 38}deg)`;
+    card.style.opacity = far > 2 ? 0 : 1 - far * .35;
+    card.style.visibility = far > 2 ? 'hidden' : 'visible';
+    card.style.zIndex = 100 - far;
+    card.classList.toggle('on', !d);
+    card.querySelectorAll('a,button').forEach(b => b.inert = !!d);
+  });
+  $('count').textContent = projects.length ? `${current + 1} of ${projects.length}` : '';
+}
+
+function go(i) {
+  current = Math.max(0, Math.min(projects.length - 1, i));
+  place();
+}
+
+// Shrinks the picture so it fits in browser storage
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 800 / bmp.width);
+  const c = el('canvas');
+  c.width = bmp.width * scale; c.height = bmp.height * scale;
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', .8);
+}
+
+$('add').onclick = () => {
+  $('addForm').reset();
+  $('addError').textContent = '';
+  $('addBox').showModal();
+};
+
+$('addForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const name = f.name.value.trim(), desc = f.desc.value.trim();
+  if (!name || !desc) { $('addError').textContent = 'Enter a name and a description.'; return; }
+  let thumb = '';
+  try { if (f.thumb.files[0]) thumb = await shrink(f.thumb.files[0]); }
+  catch (err) { $('addError').textContent = 'That image couldn’t be read. Try a JPG or PNG.'; return; }
+  projects.push({ name, desc, thumb, video: f.video.value.trim() });
+  if (!save()) {
+    projects.pop();
+    $('addError').textContent = 'Couldn’t save. Browser storage is full or blocked.';
+    return;
+  }
+  current = projects.length - 1;
+  $('addBox').close();
+  build();
+};
+
+$('delForm').onsubmit = e => {
+  e.preventDefault();
+  if ($('pass').value !== '1984') { $('delError').textContent = 'Wrong password. Try again.'; return; }
+  const [removed] = projects.splice(current, 1);
+  if (!save()) { projects.splice(current, 0, removed); $('delError').textContent = 'Couldn’t save the change.'; return; }
+  current = Math.max(0, Math.min(current, projects.length - 1));
+  $('delBox').close();
+  build();
+};
+
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('prev').onclick = () => go(current - 1);
+$('next').onclick = () => go(current + 1);
+addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]')) return;
+  if (e.key === 'ArrowLeft') go(current - 1);
+  if (e.key === 'ArrowRight') go(current + 1);
+});
+let startX = null;
+$('stage').addEventListener('pointerdown', e => startX = e.clientX);
+$('stage').addEventListener('pointerup', e => {
+  if (startX !== null && Math.abs(e.clientX - startX) > 50) go(current + (e.clientX < startX ? 1 : -1));
+  startX = null;
+});
+addEventListener('resize', place);
+build();
+</script>
+</body>
+</html>
